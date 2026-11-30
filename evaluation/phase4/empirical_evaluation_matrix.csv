@@ -1,0 +1,5 @@
+Metric,Baseline,Fine-tuned,Absolute difference (fine-tuned - baseline),Relative change (%),Relative improvement (%),Previously reported baseline,Baseline recalculation difference,Previously reported fine-tuned,Fine-tuned recalculation difference,Signature
+BLEU,26.08056430733851,45.67838925681153,19.59782494947302,75.14340839610826,75.14340839610826,26.08056430733851,0.0,45.67838925681153,0.0,nrefs:1|case:mixed|eff:no|tok:13a|smooth:exp|version:2.6.0
+chrF,44.08627319749701,58.34795434197636,14.261681144479354,32.349482299377165,32.349482299377165,44.08627319749701,0.0,58.34795434197636,0.0,nrefs:1|case:mixed|eff:yes|nc:6|nw:0|space:no|version:2.6.0
+chrF++,43.830556372142844,58.64725040852491,14.816694036382067,33.8044854155651,33.8044854155651,,,,,nrefs:1|case:mixed|eff:yes|nc:6|nw:2|space:no|version:2.6.0
+TER,67.69825918762089,43.036750483559,-24.661508704061895,-36.42857142857142,36.42857142857142,,,,,nrefs:1|case:lc|tok:tercom|norm:no|punct:yes|asian:no|version:2.6.0

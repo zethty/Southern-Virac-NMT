@@ -1,0 +1,106 @@
+# Python environments, bytecode, and test/tool caches
+venv/
+.venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+htmlcov/
+
+# IDE and editor state
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local environment files and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.secret
+credentials.*
+secrets.*
+
+# Databases, journals, WAL/SHM files, and reviewer/session data
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+**/reviewer_accounts*
+**/reviewer_sessions*
+**/reviewer_session*
+**/session_data*
+
+# Downloaded models, adapter package, and training checkpoints
+models/base_model/
+models/base_models/
+models/hub/
+models/model_adapter/*
+!models/model_adapter/MODEL_CARD_DRAFT.md
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+*.bin
+**/checkpoint-*/
+**/optimizer.pt
+**/scheduler.pt
+**/rng_state.pth
+checkpoints/
+training_checkpoints/
+outputs/
+runs/
+wandb/
+
+# Corpus sources and dataset splits pending redistribution clearance
+data/
+datasets/
+corpus/
+**/*.xlsx
+**/corpus_cleaned.csv
+**/train.csv
+**/validation.csv
+**/test.csv
+
+# Notebooks with saved outputs not cleared for redistribution
+**/*.ipynb
+
+# Source, evaluation, and test files embedding exact corpus sentences
+app/test_model.py
+evaluation/prepare_error_review.py
+tests/test_phase_c_feedback_review.py
+tests/test_phase_d_security.py
+tests/test_phase_f_model_integration.py
+
+# Evaluation artifacts containing sentence-level or private run data
+evaluation/phase4/linguistic_error_review_candidates.csv
+evaluation/phase4/linguistic_error_review_validated.csv
+evaluation/phase4/linguistic_error_analysis.md
+evaluation/phase4/translation_comparison.csv
+evaluation/phase4/latency_run_20261201/raw_latency_measurements.csv
+evaluation/phase4/latency_run_20261201/prediction_discrepancies.csv
+evaluation/phase4/latency_run_20261201/latency_metadata.json
+evaluation/phase4/latency_run_20261201/latency_vs_token_length.svg
+
+# Local development history contains machine-specific absolute paths
+DEVELOPMENT_PROGRESS.md
+
+# Temporary files, duplicate archives, logs, and local caches
+*.zip
+*.tmp
+*.temp
+*.log
+logs/
+temp/
+tmp/
+.cache/

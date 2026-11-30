@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Reviewer Login | Southern Virac Translator</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/reviewer-login.js" defer></script>
+</head>
+<body class="reviewer-page">
+    <header class="navbar">
+        <div class="nav-container">
+            <a href="/" class="brand">
+                <span class="brand-icon">SV</span>
+                <span>Southern Virac Translator</span>
+            </a>
+            <nav aria-label="Main navigation">
+                <a href="/">Public translator</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="reviewer-main">
+        <section class="reviewer-hero">
+            <span class="eyebrow">REVIEWER ACCESS</span>
+            <h1>Sign in to review feedback</h1>
+            <p>Authorized reviewers can assess submitted translation feedback.</p>
+        </section>
+
+        <section class="reviewer-panel reviewer-login-panel">
+            <form id="reviewer-login-form">
+                <div class="reviewer-form-field">
+                    <label for="reviewer-username">Username</label>
+                    <input
+                        id="reviewer-username"
+                        name="username"
+                        type="text"
+                        autocomplete="username"
+                        minlength="3"
+                        maxlength="64"
+                        required
+                    >
+                </div>
+
+                <div class="reviewer-form-field">
+                    <label for="reviewer-password">Password</label>
+                    <div class="password-input-row">
+                        <input
+                            id="reviewer-password"
+                            name="password"
+                            type="password"
+                            autocomplete="current-password"
+                            maxlength="128"
+                            required
+                        >
+                        <button
+                            id="toggle-password"
+                            class="secondary-btn"
+                            type="button"
+                            aria-pressed="false"
+                            aria-label="Show password"
+                        >Show</button>
+                    </div>
+                </div>
+
+                <button id="reviewer-login-button" class="primary-btn" type="submit">
+                    <span id="login-spinner" class="reviewer-spinner" hidden aria-hidden="true"></span>
+                    <span id="login-button-label">Sign in</span>
+                </button>
+                <p id="login-status" class="reviewer-message" role="alert" aria-live="assertive"></p>
+            </form>
+
+            <p class="reviewer-public-link">
+                Not a reviewer?
+                <a href="/">Return to the public translation interface</a>.
+            </p>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>Southern Virac Translator</p>
+        <small>A Machine Translation Research Project</small>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Reviewer Dashboard | Southern Virac Translator</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/reviewer-dashboard.js" defer></script>
+</head>
+<body class="reviewer-page">
+    <header class="navbar">
+        <div class="nav-container">
+            <a href="/" class="brand">
+                <span class="brand-icon">SV</span>
+                <span>Southern Virac Translator</span>
+            </a>
+            <nav aria-label="Main navigation">
+                <a href="/">Public translator</a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="reviewer-dashboard" class="reviewer-main" hidden aria-busy="true">
+        <section class="reviewer-dashboard-header">
+            <div>
+                <span class="eyebrow">REVIEWER WORKSPACE</span>
+                <h1>Feedback review</h1>
+                <p>
+                    Review decisions apply to feedback records only. They do not
+                    automatically validate translation pairs or retrain the model.
+                </p>
+            </div>
+            <div class="reviewer-account">
+                <div>
+                    <strong id="reviewer-full-name"></strong>
+                    <span id="reviewer-username"></span>
+                </div>
+                <button id="reviewer-logout" class="secondary-btn" type="button">
+                    Sign out
+                </button>
+            </div>
+        </section>
+
+        <section class="reviewer-stats" aria-label="Feedback review statistics">
+            <article class="reviewer-stat-card">
+                <span>Total feedback</span>
+                <strong id="stat-total">—</strong>
+            </article>
+            <article class="reviewer-stat-card">
+                <span>Pending</span>
+                <strong id="stat-pending">—</strong>
+            </article>
+            <article class="reviewer-stat-card">
+                <span>Approved</span>
+                <strong id="stat-approved">—</strong>
+            </article>
+            <article class="reviewer-stat-card">
+                <span>Rejected</span>
+                <strong id="stat-rejected">—</strong>
+            </article>
+        </section>
+
+        <section class="reviewer-panel">
+            <div class="reviewer-list-header">
+                <div>
+                    <h2>Submitted feedback</h2>
+                    <p>Pending feedback is shown first. Use the filter to review past decisions.</p>
+                </div>
+                <div class="reviewer-list-controls">
+                    <label for="feedback-filter">Show</label>
+                    <select id="feedback-filter">
+                        <option value="pending" selected>Pending</option>
+                        <option value="all">All feedback</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+                    <button id="refresh-feedback" class="history-refresh-btn" type="button">
+                        Refresh
+                    </button>
+                </div>
+            </div>
+
+            <p id="dashboard-status" class="reviewer-message" role="status" aria-live="polite"></p>
+            <div id="feedback-list" class="reviewer-feedback-list"></div>
+
+            <div class="reviewer-pagination">
+                <button id="feedback-previous" class="history-refresh-btn" type="button">
+                    Previous
+                </button>
+                <span id="feedback-page" aria-live="polite"></span>
+                <button id="feedback-next" class="history-refresh-btn" type="button">
+                    Next
+                </button>
+            </div>
+        </section>
+
+        <p class="reviewer-public-link">
+            <a href="/">Return to the public translation interface</a>
+        </p>
+    </main>
+
+    <footer class="footer">
+        <p>Southern Virac Translator</p>
+        <small>A Machine Translation Research Project</small>
+    </footer>
+</body>
+</html>

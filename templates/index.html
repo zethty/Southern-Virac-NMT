@@ -1,0 +1,324 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Southern Virac Translator</title>
+
+    <link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/script.js" defer></script>
+</head>
+
+<body>
+
+    <!-- Navigation -->
+    <header class="navbar">
+        <div class="nav-container">
+            <a href="/" class="brand">
+                <span class="brand-icon">SV</span>
+                <span>Southern Virac Translator</span>
+            </a>
+
+            <nav>
+                <a href="/" class="active">Translator</a>
+                <a href="#history">History</a>
+                <a href="#about">About</a>
+                <a class="reviewer-nav" href="/reviewer/login">Reviewer Login</a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-container">
+
+        <section class="hero">
+            <span class="eyebrow">MACHINE TRANSLATION</span>
+
+            <h1>Southern Virac to English</h1>
+
+            <p>
+                Bridging languages and preserving local
+                linguistic heritage through technology.
+            </p>
+        </section>
+
+        <!-- Translator -->
+        <section class="translator-card">
+
+            <div class="language-grid">
+
+                <!-- Source Language -->
+                <div class="language-panel">
+
+                    <div class="panel-header">
+                        <div>
+                            <label class="form-label language-label" for="source-language">
+                                Source language
+                            </label>
+                            <select
+                                id="source-language"
+                                class="form-select language-select"
+                                aria-label="Source language"
+                            >
+                                <option value="southern_virac">Southern Virac</option>
+                            </select>
+                        </div>
+                        <span class="language-label">Source</span>
+                    </div>
+
+                    <label for="source-text" hidden>
+                        Southern Virac text
+                    </label>
+
+                    <textarea
+                        id="source-text"
+                        maxlength="1000"
+                        placeholder="Enter Southern Virac text..."
+                    ></textarea>
+
+                    <div class="panel-footer">
+                        <button
+                            id="clear-btn"
+                            class="secondary-btn"
+                            type="button"
+                        >
+                            Clear
+                        </button>
+
+                        <span id="char-count">0 / 1000</span>
+                    </div>
+
+                </div>
+
+                <!-- Target Language -->
+                <div class="language-panel">
+
+                    <div class="panel-header">
+                        <div>
+                            <label class="form-label language-label" for="target-language">
+                                Target language
+                            </label>
+                            <select
+                                id="target-language"
+                                class="form-select language-select"
+                                aria-label="Target language"
+                            >
+                                <option value="eng_Latn">English</option>
+                            </select>
+                        </div>
+                        <span class="language-label">Target</span>
+                    </div>
+
+                    <div
+                        id="translated-text"
+                        class="translation-output"
+                        aria-live="polite"
+                    >
+                        Your translation will appear here.
+                    </div>
+
+                    <div class="panel-footer">
+                        <button
+                            id="copy-btn"
+                            class="secondary-btn"
+                            type="button"
+                            disabled
+                        >
+                            Copy translation
+                        </button>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="translation-actions">
+                <button
+                    id="translate-btn"
+                    class="primary-btn"
+                    type="button"
+                >
+                    Translate
+                </button>
+            </div>
+
+            <p id="status-message" role="status"></p>
+
+        </section>
+
+        <!-- Translation Information -->
+        <section class="metrics-grid">
+
+            <div class="metric-card">
+                <span>Estimated Model Confidence Score</span>
+                <strong id="confidence-value">—</strong>
+                <small>Not a measure of translation accuracy</small>
+            </div>
+
+            <div class="metric-card">
+                <span>Inference Latency</span>
+                <strong id="latency-value">—</strong>
+                <small>Model generation time</small>
+            </div>
+
+            <div class="metric-card">
+                <span>Translation Model</span>
+                <strong>NLLB-200</strong>
+                <small>Fine-tuned using LoRA</small>
+            </div>
+
+        </section>
+
+        <!-- Feedback -->
+        <section class="feedback-card">
+
+            <h2>Translation Feedback</h2>
+
+            <p>Was the translation accurate?</p>
+
+            <div class="feedback-actions">
+                <button id="positive-btn" disabled>
+                    Helpful
+                </button>
+
+                <button id="negative-btn" disabled>
+                    Report Inaccurate Translation
+                </button>
+            </div>
+
+            <div id="correction-section" hidden>
+
+                <label for="correction-text">
+                    Suggest a better translation
+                </label>
+
+                <textarea
+                    id="correction-text"
+                    placeholder="Enter the correct English translation..."
+                ></textarea>
+
+                <button id="submit-feedback-btn" disabled>
+                    Submit feedback
+                </button>
+
+            </div>
+
+        </section>
+
+        <!-- Disclaimer -->
+        <section class="disclaimer">
+            <p>
+                Machine-generated translations may contain
+                inaccuracies. Users are encouraged to verify
+                translations when accuracy is important.
+            </p>
+        </section>
+
+        <!-- Translation History -->
+        <section class="history-section" id="history">
+
+            <div class="history-header">
+
+                <div>
+                    <h2>Translation History</h2>
+
+                    <p>
+                        History is private to this browser. Translations with
+                        submitted feedback may be retained for review when removed.
+                    </p>
+                </div>
+
+                <div class="history-header-actions">
+                    <button
+                        type="button"
+                        id="refresh-history-btn"
+                        class="history-refresh-btn"
+                    >
+                        Refresh
+                    </button>
+                    <button
+                        type="button"
+                        id="clear-history-btn"
+                        class="history-refresh-btn"
+                    >
+                        Clear this browser's history
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Database Statistics -->
+            <div class="history-statistics">
+
+                <div class="history-stat-card">
+
+                    <span>Total Translations</span>
+
+                    <strong id="total-translations">0</strong>
+
+                </div>
+
+                <div class="history-stat-card">
+
+                    <span>Total Feedback</span>
+
+                    <strong id="total-feedback">0</strong>
+
+                </div>
+
+            </div>
+
+            <!-- History Records -->
+            <div id="history-list" class="history-list">
+
+                <div class="history-empty">
+
+                    <h3>No translation history yet</h3>
+
+                    <p>
+                        Your previous translations will appear here.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <p id="history-status" role="status"></p>
+
+        </section>
+
+        <!-- About -->
+        <section id="about" class="about-section">
+
+            <h2>About the System</h2>
+
+            <p>
+                The Southern Virac Translator is a machine
+                translation system developed to translate
+                Southern Virac text into English using a
+                fine-tuned NLLB-200 model with Low-Rank
+                Adaptation (LoRA).
+            </p>
+
+            <p>
+                The system aims to support local language
+                accessibility, documentation, and preservation.
+            </p>
+
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>Southern Virac Translator</p>
+        <small>
+            A Machine Translation Research Project
+        </small>
+    </footer>
+
+</body>
+</html>
