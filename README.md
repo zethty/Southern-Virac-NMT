@@ -3,7 +3,9 @@
 This academic project explores low-resource neural machine translation from
 Southern Virac, a Southern Catanduanes Bikol variety, into English. It uses
 Meta's NLLB-200 distilled 600M sequence-to-sequence model with a locally held
-LoRA adapter and a FastAPI application for translation and feedback.
+V1 LoRA adapter and a FastAPI application for translation, translation
+history, and feedback. Reviewer authentication and authorization protect the
+review dashboard and approval actions.
 
 **Southern Virac is the source language.** `tgl_Latn` is only the internal NLLB
 language-code proxy used because Southern Virac does not have a dedicated NLLB
@@ -15,10 +17,23 @@ deployment, or publication.
 
 ## Corpus and preprocessing
 
-The Phase 1 package reports 1,500 aligned sentence pairs: 1,214 previously
-cleaned pairs and 286 AI-assisted draft pairs. The existing split is 1,050
-training, 225 validation, and 225 test records. The project does not include
-the source corpus workbook or source records in this repository.
+The corpus contains 1,500 aligned Southern Virac–English sentence pairs
+(1,050 training, 225 validation, and 225 test). Project-member confirmation is
+that **326 pairs (21.73%) were AI-assisted** and that the remaining
+**1,174 pairs (78.27%)** are not assigned a confirmed collection methodology.
+The project members personally reviewed and manually validated those 326
+AI-assisted pairs; the project members are Virac locals familiar with the
+dialect. This is project-member linguistic validation, not independent expert
+validation; no inter-rater agreement is claimed.
+
+The actual AI-assisted drafting and manual review process differs from the
+source-based corpus mining methodology described in the official project
+instructions. The instruction handout is not retained in this repository, so
+this records the confirmed methodology difference rather than a full
+requirements audit. The original workbook, collection sources, permissions,
+and row-level provenance are unavailable, so compliance with
+source/provenance requirements cannot be claimed. The original corpus workbook
+and split files are not included in this repository.
 
 Read [the corpus engineering record](preprocessing/CORPUS_DOCUMENTATION.md) for
 which findings were independently checked and which are prior recorded results.
@@ -33,10 +48,10 @@ and the published splits must not be regenerated or changed.
 Normalization includes Unicode normalization, HTML/invisible-character
 cleanup, quotation normalization, and whitespace collapse. Duplicate checks
 ignore case and punctuation. Near-duplicate grouping is described in the
-corpus record. Exact normalized overlaps across the existing splits were
-independently checked as zero; this does not establish that semantic leakage
-is absent. Dialect-specific spelling standardization and corpus-wide
-linguistic validation are not established.
+corpus record. Exact normalized overlaps across the existing splits were independently
+checked as zero; this does not establish that semantic leakage is absent.
+Project-member manual validation of the 326 AI-assisted pairs does not establish
+independent expert validation or agreement on dialect spelling conventions.
 
 Read-only statistics independently recalculated from the existing cleaned CSVs:
 
@@ -54,10 +69,11 @@ interchangeable.
 
 ## Model and training record
 
-The application loads `facebook/nllb-200-distilled-600M` separately from the
-local adapter in `models/model_adapter/`. Base weights are not included. The
-adapter is LoRA with rank 16, alpha 32, dropout 0.1, and target modules
-`q_proj` and `v_proj`.
+The application loads the V1 `facebook/nllb-200-distilled-600M` base model and
+the locally held LoRA adapter in `models/model_adapter/`. Base weights are not
+included. The adapter is LoRA with rank 16, alpha 32, dropout 0.1, and target
+modules `q_proj` and `v_proj`. No model weights were changed or retrained for
+this documentation and reproducibility work.
 
 The recorded configuration used learning rate 2e-4, AdamW, a linear scheduler,
 warmup ratio 0.1, per-device batch size 4, gradient accumulation 4, maximum
@@ -133,71 +149,131 @@ performed while preparing this documentation.
 
 ## Local application setup
 
-Use an authorized local copy of the adapter files in `models/model_adapter/`
-and cache the base model separately. The application uses local-only model
-loading; it will report the model unavailable if the required local model files
-are absent. The source revision used for the original training run remains
-unknown.
-
-To provision the local runtime, supply the authorized adapter configuration,
-weights, and tokenizer files under `models/model_adapter/`; these files are
-ignored by Git. Cache the base-model weights separately at an explicitly
-reviewed revision using an authorized method. The app does not download the
-model on startup. The currently cached revision is not evidence of the original
-training revision; do not describe a newly selected revision as the original.
-Do not place base weights or reviewer/database data in the repository.
-
-For training, obtain authorized, unchanged `train.csv` and `validation.csv`
-files with `SOUTHERN` and `ENGLISH` columns. Keep them outside version control
-and pass their paths using `--train-csv` and `--validation-csv`; no dataset
-files are bundled here. Preprocessing additionally requires the original
-workbook, which is not included and whose permissions remain unresolved.
-**The repository alone does not contain every asset required for immediate
-translation or training execution.**
-
-Install the application dependencies in a separate environment:
+The following procedure uses a clean Python 3.12 environment. The repository
+does not contain base-model weights, database files, reviewer accounts, or
+session data. Run repository-checkout commands from the project root; for the
+organized submission layout, first change to `03_Application`, where the
+application source and runtime requirements are located.
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install `
+  --extra-index-url https://download.pytorch.org/whl/cpu `
+  -r requirements.txt
 ```
 
-On application startup, the FastAPI lifespan initializes the SQLite schema
-and performs existing compatibility checks. The default database mode is
-`production`, which uses `database/translator.db`. For isolated local testing,
-select the test database before startup:
+The application loads the V1 base model from the local Hugging Face cache and
+the LoRA adapter from `models/model_adapter/`. For a package-layout install,
+run these commands from `03_Application` to place the supplied adapter files
+at the path expected by the app:
+
+```powershell
+New-Item -ItemType Directory -Force .\models\model_adapter | Out-Null
+Copy-Item ..\02_Model\adapter\* .\models\model_adapter\ -Recurse -Force
+```
+
+The original training run's base-model revision is unknown. Select and record
+an authorized 40-character Hugging Face commit SHA; this pins the runtime
+candidate but does not establish that it was the revision used to train V1.
+The app remains local-only and will not download model files on startup. The
+runtime honors this pinned revision setting when loading the base model:
+
+```powershell
+$env:TRANSLATOR_BASE_MODEL_REVISION = "REPLACE_WITH_40_CHARACTER_COMMIT_SHA"
+python -c "import os; from huggingface_hub import snapshot_download; snapshot_download(repo_id='facebook/nllb-200-distilled-600M', revision=os.environ['TRANSLATOR_BASE_MODEL_REVISION'])"
+```
+
+Keep the revision setting and Hugging Face cache available to the same user
+account when starting the app. Do not claim a newly selected revision is the
+original training revision.
+
+### Fresh database and reviewer
+
+Set production mode for a new local database. The reviewer CLI initializes
+the application schema and asks for a username, full name, and password. It
+uses the existing Argon2id password hashing implementation; password input is
+not echoed:
+
+```powershell
+$env:TRANSLATOR_DB_MODE = "production"
+python -m app.create_reviewer
+```
+
+The CLI requires typing `PRODUCTION` before account creation. Do not place
+credentials, password hashes, production databases, or session data in source
+control or the submission package. For isolated tests, use test mode and
+synthetic accounts instead:
 
 ```powershell
 $env:TRANSLATOR_DB_MODE = "test"
+python -m app.create_reviewer
+```
+
+### Translation Memory initialization
+
+The importer applies the additive `translation_memory_imports` migration and
+imports the 30 confirmed entries from the validated CSV. On a fresh database
+with no pre-existing feedback, the dry run should propose 30 imports and report
+no duplicates or conflicts. It does not need the production database or its
+nine pre-existing approved corrections. It retains reviewer attribution and
+does not create translation-history or feedback rows.
+
+To exercise the flow with the isolated test database, create a synthetic
+reviewer and apply the import in test mode:
+
+```powershell
+$env:TRANSLATOR_DB_MODE = "test"
+python -m app.create_reviewer
+python -m app.import_translation_memory --database-mode test --apply
+```
+
+The test account and imported rows are confined to
+`database/translator_test.db`; they do not alter production data.
+
+The importer finds the CSV in either source layout
+(`evaluation/phase4/linguistic_error_review_validated.csv`) or the proposed
+package layout
+(`../04_Evaluation/error_analysis/linguistic_error_review_validated.csv`).
+First inspect the production-mode dry run:
+
+```powershell
+python -m app.import_translation_memory --database-mode production
+```
+
+For an authorized fresh local production database, the apply command requires
+confirmation, an active reviewer login, and creates/verifies an access-
+restricted SQLite backup before importing:
+
+```powershell
+python -m app.import_translation_memory --database-mode production --apply --confirm-production --backup-dir .\database\backups
+```
+
+It prompts for `IMPORT INTO PRODUCTION DATABASE`, then the existing reviewer
+username and password. Password input is hidden. Existing duplicates are
+preserved and unresolved conflicting approved corrections are skipped; a clean
+database has neither and can import the complete 30-entry CSV.
+
+### Start the app and open the reviewer dashboard
+
+```powershell
+$env:TRANSLATOR_DB_MODE = "production"
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Remove the environment override to use the default production database. Never
-commit either database file or reviewer-session data.
+Open `http://127.0.0.1:8000/reviewer/login`; after authentication, the
+reviewer dashboard is at `http://127.0.0.1:8000/reviewer/dashboard`.
+Application startup initializes/checks the core schema but does not run the
+Translation Memory import. Never copy a production database into a fresh
+installation.
 
-### Reviewer account setup
-
-Run the existing account-creation CLI:
-
-```powershell
-python -m app.create_reviewer
-```
-
-It reads the password with `getpass` rather than echoing it. In production
-mode it also requires explicit `PRODUCTION` confirmation. For testing, set
-`TRANSLATOR_DB_MODE=test` first and create only test accounts. Do not place
-passwords, password hashes, or reviewer credentials in source files, command
-history, screenshots, or commits.
-
-For an isolated test account, set the mode in the same PowerShell session
-before running the CLI:
-
-```powershell
-$env:TRANSLATOR_DB_MODE = "test"
-python -m app.create_reviewer
-```
+For training, obtain authorized, unchanged `train.csv` and `validation.csv`
+files with `SOUTHERN` and `ENGLISH` columns. Keep them outside version control
+and pass their paths using `--train-csv` and `--validation-csv`. Preprocessing
+additionally requires the unavailable original workbook and unresolved source
+permissions; do not regenerate the published splits as part of application
+setup.
 
 ### API examples
 
@@ -214,8 +290,11 @@ process.
 ```
 
 The response includes the source and generated text, language labels, a
-`translation_id`, confidence estimate, and timing fields. Example response
-shape (numeric values are placeholders, not measured output):
+`translation_id`, translation source, confidence estimate, and timing fields.
+For a model-generated result, `translation_source` is `model` and the
+confidence and inference timing fields contain the model's measured values.
+The confidence estimate is uncalibrated and is not translation accuracy.
+Example response shape (numeric values are placeholders, not measured output):
 
 ```json
 {
@@ -233,6 +312,50 @@ shape (numeric values are placeholders, not measured output):
   "confidence": 0.0,
   "latency_ms": 0.0,
   "model_status": "trained",
+  "translation_source": "model",
+  "translation_id": 1,
+  "api_response_time_ms": 0.0
+}
+```
+
+Approved feedback corrections and authorized imported corrections are checked
+before model inference. A matching, unambiguous correction returns with
+`translation_source` set to
+`translation_memory` and `model_status` set to `translation_memory`. Such a
+response has `null` model confidence and inference-latency fields; the
+application displays a **Reviewer-approved correction** indicator instead.
+`api_response_time_ms` remains the measured total API time. Only approved
+feedback with a non-empty correction is eligible; pending, rejected, mock,
+and conflicting corrections do not supply a result. Conflicting approved
+corrections and unmatched input fall back to fine-tuned NLLB V1 inference.
+Lookup reads both approved feedback and the dedicated import table on each
+request, so newly approved or imported corrections are available without
+restarting the application. Translation Memory returns the correction only;
+it does not expose the associated history owner or reviewer metadata.
+Source matching uses Unicode NFC normalization, case folding, and collapsed
+whitespace. It ignores at most one final ASCII period, except when the final
+period belongs to an ASCII ellipsis; question marks, exclamation marks,
+ellipses, internal punctuation, and dialect characters are preserved.
+
+Example Translation Memory response:
+
+```json
+{
+  "status": "success",
+  "source_text": "<Southern Virac text>",
+  "translated_text": "<reviewer-approved English correction>",
+  "source_lang": "southern_virac",
+  "target_lang": "eng_Latn",
+  "source_language": "Southern Virac",
+  "target_language": "English",
+  "confidence_score": null,
+  "inference_latency_ms": null,
+  "confidence_calculation_ms": null,
+  "model_load_duration_ms": null,
+  "confidence": null,
+  "latency_ms": null,
+  "model_status": "translation_memory",
+  "translation_source": "translation_memory",
   "translation_id": 1,
   "api_response_time_ms": 0.0
 }
@@ -252,16 +375,83 @@ the preceding response while retaining the anonymous-owner cookie:
 Feedback is stored as pending review; submission does not retrain the model.
 Reviewer authentication is available through the existing
 `/api/v1/auth/login`, `/api/v1/auth/me`, and `/api/v1/auth/logout` endpoints.
+Authenticated reviewers can access the review dashboard and approve or reject
+submitted feedback. Submitted feedback remains pending until reviewer action;
+approval never retrains V1.
+Model-only evaluation remains separate from Translation Memory. The validated
+held-out corrections imported for runtime reuse do not count as neural inference
+or model improvement: `evaluation/evaluate_predictions.py` evaluates saved
+model-only predictions, while `evaluation/benchmark_latency.py` disables the
+Translation Memory lookup and rejects responses not marked as model output.
+Imported corrections are not training data.
+
+## Validated Translation Memory imports
+
+The authenticated one-time utility imports the final
+`linguistic_error_review_validated.csv` corrections, requires project-member
+confirmation in the linguistic validation field, and reuses the application's
+NFC/casefold/whitespace/terminal-period source normalization. It supports both
+the repository path `evaluation/phase4/` and the proposed package path
+`04_Evaluation/error_analysis/`. It defaults to a read-only dry run against
+`translator_test.db`:
+
+```powershell
+.\venv\Scripts\python.exe -m app.import_translation_memory
+```
+
+The dry run reports proposed imports, exact duplicates, conflicts, and other
+skipped rows. Applying to the isolated test database requires an existing
+active reviewer account and its password; the password is requested without
+echo and is neither stored nor logged:
+
+```powershell
+.\venv\Scripts\python.exe -m app.import_translation_memory --database-mode test --apply
+```
+
+The import uses an additive `translation_memory_imports` table, records the
+CSV hash, normalized source key, sentence ID, reviewer attribution, approval
+time, and any authorized import-specific correction note. It rechecks
+duplicates and conflicts in a transaction, and does not create translation
+history, feedback, confidence, or latency records. Application startup does
+not apply this migration.
+
+The authorized production import completed: **21 corrections were imported**
+into the dedicated table, alongside **nine pre-existing approved corrections**.
+Lookup coverage was verified for all **30 reviewed source sentences**. The
+fresh-database procedure is different by design: the complete validated CSV
+can import all 30 entries without copying production feedback or relying on
+the nine pre-existing corrections. The 30/30 figure describes lookup coverage,
+not neural accuracy.
+
+Production apply is gated by an explicit production mode and
+confirmation, authenticated active reviewer, the unchanged reviewed CSV hash,
+and a newly created SQLite backup whose integrity, foreign keys, and logical
+contents are verified. The backup is restricted to the current Windows user
+(or owner-only permissions on POSIX). Example command, to be used only after
+separate production authorization for another database:
+
+```powershell
+.\venv\Scripts\python.exe -m app.import_translation_memory --database-mode production --apply --confirm-production --backup-dir .\database\backups
+```
+
+The utility then also prompts for `IMPORT INTO PRODUCTION DATABASE` and the
+reviewer's credentials. Passwords are never printed or logged. The import
+table stores source and normalized key, language pair, corrected translation,
+CSV hash, sentence ID, reviewer ID, and authorization timestamp. The import
+is transactional and repeat-safe; duplicates and unresolved conflicts are
+reported and skipped, not overwritten.
 
 ## Quantitative evaluation
 
-The official corpus-level evaluation reused 225 aligned held-out predictions
-with SacreBLEU 2.6.0. BLEU used 13a tokenization and exponential smoothing;
+The original **zero-shot baseline** is the base NLLB-200 model without the
+project LoRA adapter. **Fine-tuned V1** is that base model with the trained
+LoRA adapter. Their corpus-level evaluation reused 225 aligned held-out
+predictions with SacreBLEU 2.6.0. BLEU used 13a tokenization and exponential smoothing;
 chrF used character order 6 and beta 2; chrF++ additionally used word order 2;
 TER used the recorded SacreBLEU TER configuration. These are corpus-level
 overlap/edit metrics, not percentages of correctly translated sentences.
 
-| Metric | Baseline | Fine-tuned | Direction |
+| Metric | Zero-shot baseline | Fine-tuned V1 | Direction |
 |---|---:|---:|---|
 | BLEU | 26.08056431 | 45.67838926 | Higher is better |
 | chrF | 44.08627320 | 58.34795434 | Higher is better |
@@ -272,10 +462,24 @@ The complete matrix, settings, and signatures are in
 `evaluation/phase4/empirical_evaluation_matrix.csv` and
 `evaluation/phase4/metric_metadata.json`.
 
+### Translation Memory retrieval coverage
+
+The production Translation Memory contains 21 authorized imports in the
+dedicated `translation_memory_imports` table plus nine pre-existing approved
+feedback corrections; all 30 reviewed source sentences were verified to have
+an unambiguous lookup result. These are reviewer-approved
+retrievals, not neural predictions or a 100% accuracy result. The reviewed
+sentences include held-out test examples. Do not use Translation Memory during
+model-only evaluation or attribute retrieved corrections to V1. A clean
+database can initialize all 30 from the validated CSV under reviewer
+authorization.
+
 ## Latency benchmark
 
-On the tested CPU system, **225/225 requests succeeded** and **225/225 generated
-translations exactly matched** the archived fine-tuned predictions. Mean
+The model-only latency benchmark bypasses both Translation Memory sources.
+On the tested CPU system, **225/225 model requests succeeded** and **225/225
+generated translations exactly matched** the archived fine-tuned V1
+predictions. Mean
 generation latency was 3,965 ms; mean complete HTTP response latency was
 4,023 ms. **The 300 ms target was unmet: 0/225 requests were below target.**
 
@@ -348,17 +552,23 @@ are also held back unchanged: `app/test_model.py`,
 their sentence fixtures must be replaced with clearly synthetic examples
 before they can be considered for version control.
 
-- The original workbook, collection sources, permissions, row-level provenance,
-  and evidence of corpus-wide linguistic validation are unavailable.
-- The 286 AI-assisted draft pairs are not established as human-validated or
-  community-sourced.
+- 326 of 1,500 pairs (21.73%) were AI-assisted and personally reviewed/manually
+  validated by project members familiar with the dialect. The remaining
+  1,174 pairs (78.27%) are not assigned a confirmed collection methodology.
+  This is not
+  independent expert validation; no inter-rater agreement is claimed.
+- The original workbook, collection sources, permissions, and row-level
+  provenance are unavailable. The actual AI-assisted drafting workflow
+  differs from the official source-based corpus-mining instructions; do not
+  claim that the source/provenance requirements were satisfied.
 - Southern Virac has no dedicated NLLB code here; `tgl_Latn` is a proxy.
 - The confidence score is an uncalibrated model estimate, not translation
   accuracy or a probability that the sentence is correct.
 - Training differed from the recommended dropout, learning rate, and epoch
   range; the original base-model revision is unknown.
-- Only 30 selected errors received project-member review. Independent expert
-  validation and inter-rater agreement are absent.
+- The separate linguistic error analysis covers 30 selected errors, not the
+  full test set. Independent expert validation and inter-rater agreement are
+  absent.
 - CPU response latency is far above the 300 ms target.
 - The [upstream NLLB model card](https://huggingface.co/facebook/nllb-200-distilled-600M)
   lists CC-BY-NC and says the model is intended for research, not production

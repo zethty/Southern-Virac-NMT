@@ -750,6 +750,106 @@ def save_feedback(
 
 
 # ==========================================
+# GET APPROVED TRANSLATION MEMORY CANDIDATES
+# ==========================================
+
+def migrate_translation_memory_imports(
+    connection: sqlite3.Connection,
+) -> None:
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS translation_memory_imports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_text TEXT NOT NULL,
+            normalized_source_key TEXT NOT NULL,
+            source_language TEXT NOT NULL,
+            target_language TEXT NOT NULL,
+            corrected_translation TEXT NOT NULL
+                CHECK (length(trim(corrected_translation)) > 0),
+            source_csv_hash TEXT NOT NULL
+                CHECK (length(source_csv_hash) = 64),
+            sentence_id TEXT NOT NULL,
+            reviewer_id INTEGER NOT NULL
+                REFERENCES reviewers(id) ON DELETE RESTRICT,
+            authorized_at TEXT NOT NULL,
+            correction_note TEXT,
+            UNIQUE (source_csv_hash, sentence_id)
+        )
+    """)
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS
+            idx_translation_memory_imports_lookup
+        ON translation_memory_imports (
+            source_language,
+            target_language,
+            normalized_source_key
+        )
+    """)
+
+
+def get_approved_translation_candidates(
+    source_language: str,
+    target_language: str,
+    connection: sqlite3.Connection | None = None,
+):
+    if connection is None:
+        with closing(get_connection()) as active_connection:
+            return _read_approved_translation_candidates(
+                active_connection,
+                source_language,
+                target_language,
+            )
+
+    return _read_approved_translation_candidates(
+        connection,
+        source_language,
+        target_language,
+    )
+
+
+def _read_approved_translation_candidates(
+    connection: sqlite3.Connection,
+    source_language: str,
+    target_language: str,
+):
+    records = connection.execute("""
+        SELECT
+            h.source_text,
+            f.corrected_translation,
+            NULL AS normalized_source_key
+        FROM translation_feedback AS f
+        INNER JOIN translation_history AS h
+            ON h.id = f.translation_id
+        WHERE f.review_status = 'approved'
+            AND f.corrected_translation IS NOT NULL
+            AND TRIM(f.corrected_translation) != ''
+            AND h.model_status != 'mock'
+            AND h.source_language = ?
+            AND h.target_language = ?
+    """, (source_language, target_language)).fetchall()
+    candidates = [dict(record) for record in records]
+
+    import_table = connection.execute("""
+        SELECT 1
+        FROM sqlite_master
+        WHERE type = 'table'
+            AND name = 'translation_memory_imports'
+    """).fetchone()
+    if import_table is not None:
+        imported = connection.execute("""
+            SELECT
+                source_text,
+                corrected_translation,
+                normalized_source_key
+            FROM translation_memory_imports
+            WHERE source_language = ?
+                AND target_language = ?
+        """, (source_language, target_language)).fetchall()
+        candidates.extend(dict(record) for record in imported)
+
+    return candidates
+
+
+# ==========================================
 # GET TRANSLATION FEEDBACK
 # ==========================================
 

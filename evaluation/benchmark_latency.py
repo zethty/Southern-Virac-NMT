@@ -35,6 +35,17 @@ TARGET_LATENCY_MS = 300.0
 MINIMUM_FREE_MEMORY_GIB = 4.5
 PORT = 8767
 
+
+def _disable_translation_memory(app_module: Any) -> Any:
+    original_lookup = app_module.find_approved_correction
+
+    def no_memory_lookup(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    app_module.find_approved_correction = no_memory_lookup
+    return original_lookup
+
+
 RAW_FIELDS = [
     "measurement_type",
     "sentence_id",
@@ -450,6 +461,7 @@ def main() -> int:
     original_confidence = translator.confidence_from_generation
     original_translate = translator.translate_text
     original_main_translate = app_main.translate_text
+    original_memory_lookup = app_main.find_approved_correction
     model_bundle: Any = None
     server_started = False
     discrepancy_rows: list[dict[str, Any]] = []
@@ -605,9 +617,14 @@ def main() -> int:
                 http_status == 200
                 and response_data.get("status") == "success"
                 and bool(api_translation)
+                and response_data.get("translation_source") == "model"
+                and response_data.get("model_status") != "translation_memory"
             )
             if not success and not error:
-                error = str(response_data.get("detail", "Unsuccessful API response"))
+                error = str(response_data.get(
+                    "detail",
+                    "Response was not a model-only translation.",
+                ))
             if not capture and success:
                 error = "Generation instrumentation did not capture token counts."
                 success = False
@@ -684,6 +701,7 @@ def main() -> int:
             return row_result
 
         try:
+            original_memory_lookup = _disable_translation_memory(app_main)
             with socket.socket() as port_check:
                 port_check.bind(("127.0.0.1", args.port))
 
@@ -775,6 +793,7 @@ def main() -> int:
             translator.confidence_from_generation = original_confidence
             translator.translate_text = original_translate
             app_main.translate_text = original_main_translate
+            app_main.find_approved_correction = original_memory_lookup
 
             try:
                 new_owner_ids = (

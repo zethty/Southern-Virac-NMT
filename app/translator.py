@@ -83,11 +83,19 @@ def _load_model_bundle() -> _ModelBundle:
                     "Exported generation configuration has an unexpected target."
                 )
 
+            base_model_arguments: dict[str, Any] = {
+                "local_files_only": True,
+                "torch_dtype": torch.float32,
+                "low_cpu_mem_usage": True,
+            }
+            base_model_revision = os.getenv(
+                "TRANSLATOR_BASE_MODEL_REVISION"
+            )
+            if base_model_revision:
+                base_model_arguments["revision"] = base_model_revision
             base_model = AutoModelForSeq2SeqLM.from_pretrained(
                 BASE_MODEL,
-                local_files_only=True,
-                torch_dtype=torch.float32,
-                low_cpu_mem_usage=True,
+                **base_model_arguments,
             )
             model = PeftModel.from_pretrained(
                 base_model,

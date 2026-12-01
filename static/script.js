@@ -17,6 +17,9 @@ const statusMessage = document.getElementById("status-message");
 
 const confidenceValue = document.getElementById("confidence-value");
 const latencyValue = document.getElementById("latency-value");
+const translationSourceIndicator = document.getElementById(
+    "translation-source-indicator"
+);
 
 const positiveBtn = document.getElementById("positive-btn");
 const negativeBtn = document.getElementById("negative-btn");
@@ -86,6 +89,8 @@ function resetTranslation() {
 
     confidenceValue.textContent = "—";
     latencyValue.textContent = "—";
+    translationSourceIndicator.hidden = true;
+    translationSourceIndicator.textContent = "";
 
     copyBtn.disabled = true;
 
@@ -195,11 +200,21 @@ async function translate() {
 
         }
 
+        const isMemoryResult =
+            data.translation_source === "translation_memory";
+        const isModelResult = data.translation_source === "model";
+        const validModelResult = isModelResult &&
+            data.model_status === "trained" &&
+            Number.isFinite(data.confidence_score) &&
+            Number.isFinite(data.inference_latency_ms);
+        const validMemoryResult = isMemoryResult &&
+            data.model_status === "translation_memory" &&
+            data.confidence_score === null &&
+            data.inference_latency_ms === null;
+
         if (
             data.status !== "success" ||
-            data.model_status !== "trained" ||
-            !Number.isFinite(data.confidence_score) ||
-            !Number.isFinite(data.inference_latency_ms)
+            (!validModelResult && !validMemoryResult)
         ) {
             throw new Error("The translation service returned an invalid response.");
         }
@@ -212,11 +227,18 @@ async function translate() {
 
         copyBtn.disabled = false;
 
-        confidenceValue.textContent =
-            `${(data.confidence_score * 100).toFixed(1)}%`;
-
-        latencyValue.textContent =
-            `${data.inference_latency_ms.toFixed(0)} ms`;
+        if (isMemoryResult) {
+            confidenceValue.textContent = "—";
+            latencyValue.textContent = "Not run";
+            translationSourceIndicator.textContent =
+                "Reviewer-approved";
+            translationSourceIndicator.hidden = false;
+        } else {
+            confidenceValue.textContent =
+                `${(data.confidence_score * 100).toFixed(1)}%`;
+            latencyValue.textContent =
+                `${data.inference_latency_ms.toFixed(0)} ms`;
+        }
 
         showStatus(
             "Translation completed successfully.",
@@ -535,7 +557,14 @@ function renderHistory(records) {
 
         actions.append(copyButton, deleteButton);
 
-        header.append(date, actions);
+        if (record.model_status === "translation_memory") {
+            const sourceIndicator = document.createElement("span");
+            sourceIndicator.className = "translation-source-badge";
+            sourceIndicator.textContent = "Reviewer-approved";
+            header.append(date, sourceIndicator, actions);
+        } else {
+            header.append(date, actions);
+        }
 
 
         // Translation content

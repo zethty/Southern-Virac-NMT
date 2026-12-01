@@ -8,8 +8,8 @@
     <title>Southern Virac Translator</title>
 
     <link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
-    <link rel="stylesheet" href="/static/style.css">
-    <script src="/static/script.js" defer></script>
+    <link rel="stylesheet" href="/static/style.css?v=reviewer-badge-1">
+    <script src="/static/script.js?v=tm-response-2" defer></script>
 </head>
 
 <body>
@@ -121,6 +121,12 @@
                     </div>
 
                     <div class="panel-footer">
+                        <span
+                            id="translation-source-indicator"
+                            class="translation-source-indicator"
+                            hidden
+                            aria-live="polite"
+                        ></span>
                         <button
                             id="copy-btn"
                             class="secondary-btn"

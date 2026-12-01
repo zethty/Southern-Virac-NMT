@@ -2,11 +2,26 @@
 
 ## Dataset and scope
 
-The Phase 1 package reports 1,500 aligned Southern Virac–English pairs, comprising
-1,214 previously cleaned pairs and 286 AI-assisted draft pairs. The 1,214/286
-breakdown is a previously recorded project statement; it could not be independently
-traced to source records because the original workbook and per-row provenance were
-not available.
+The corpus contains 1,500 aligned Southern Virac–English sentence pairs.
+Project-member confirmation is that 326 of 1,500 pairs were AI-assisted
+(21.73%). The remaining 1,174 pairs (78.27%) are not assigned a confirmed
+collection methodology. The 326 AI-assisted pairs were personally reviewed
+and manually validated by the project members, who are Virac locals familiar
+with the dialect. This is project-member linguistic validation, not
+independent expert validation; no inter-rater agreement is claimed.
+
+The previously recorded 1,214/286 breakdown is superseded as an AI-assistance
+count. The project member now confirms 326 AI-assisted pairs. It does not
+describe the project-member validation status of the remaining 1,174 pairs.
+
+This actual construction method—AI-assisted pair drafting followed by manual
+project-member review—differs from the source-based corpus mining methodology
+described in the official project instructions. The instruction handout is
+not retained in this repository, so this records the confirmed methodology
+difference rather than a full requirements audit. The original workbook,
+collection sources, source documents, permissions, and row-level provenance
+are unavailable. Do not claim that source mining or source/provenance
+requirements were satisfied.
 
 The checked-in Phase 1 files are not copied into this project. The split files used
 for this read-only audit remain in the external Phase 1 package. No corpus records
@@ -70,7 +85,9 @@ uses NFKC before lowercasing and punctuation removal.
 The original Phase 1 preprocessing report records 1,500 input rows, 1,500 retained
 pairs, zero invalid rows, zero normalized duplicate pairs removed, and split sizes
 of 1,050 / 225 / 225. Those raw-workbook counts were not independently reproduced
-because `Corpus_final.xlsx` was not available.
+because `Corpus_final.xlsx` was not available. The project-member validation
+confirmation does not substitute for the missing workbook or per-row source
+records.
 
 The copied `preprocess.py` applies Unicode NFC, removes HTML tags and zero-width
 characters, standardizes quotation characters, and collapses whitespace. Its
@@ -106,10 +123,12 @@ sentence length.
 The Phase 1 README identifies a group-provided `Corpus_final.xlsx` and its
 `Cleaned Corpus` worksheet, but the original workbook was unavailable for this
 audit. Collection sources, source documents, permissions, per-row provenance, and
-redistribution rights remain undocumented or unavailable. The 286 AI-assisted
-draft pairs must not be described as community-sourced data. Evidence of
-corpus-wide human linguistic validation and spelling-convention decisions was not
-provided. The later project-member review of 30 selected translation errors is not
-evidence that the full corpus was linguistically validated.
+redistribution rights remain undocumented or unavailable. Only 326 pairs are
+confirmed as AI-assisted and personally reviewed and manually validated by the
+project members. Do not describe the full corpus as project-mined, community-
+sourced, or independently linguistically validated. This does not establish
+independent expert validation, inter-rater agreement, or a documented spelling
+standard. The separate review of 30 selected translation errors is not
+independent validation.
 
 Do not publish the corpus or claim that semantic leakage has been ruled out.

@@ -28,6 +28,7 @@ from app.translator import (
     get_model_readiness,
     translate_text,
 )
+from app.translation_memory import find_approved_correction
 
 from app.auth import (
     verify_password,
@@ -354,7 +355,8 @@ def require_authenticated_reviewer(
 @app.get("/", include_in_schema=False)
 def home():
     return FileResponse(
-        TEMPLATES_DIR / "index.html"
+        TEMPLATES_DIR / "index.html",
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -595,20 +597,45 @@ def translate(
             detail="Unsupported translation direction."
         )
 
-    try:
-        result = translate_text(text)
-    except TranslationModelUnavailable as error:
-        raise HTTPException(
-            status_code=503,
-            detail="The translation model is unavailable.",
-            headers={"Cache-Control": "no-store"},
-        ) from error
-    except TranslationInferenceError as error:
-        raise HTTPException(
-            status_code=503,
-            detail="The translation model could not complete this request.",
-            headers={"Cache-Control": "no-store"},
-        ) from error
+    correction = find_approved_correction(
+        text,
+        "Southern Virac",
+        "English",
+    )
+    if correction is None:
+        try:
+            result = translate_text(text)
+        except TranslationModelUnavailable as error:
+            raise HTTPException(
+                status_code=503,
+                detail="The translation model is unavailable.",
+                headers={"Cache-Control": "no-store"},
+            ) from error
+        except TranslationInferenceError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="The translation model could not complete this request.",
+                headers={"Cache-Control": "no-store"},
+            ) from error
+        result["translation_source"] = "model"
+    else:
+        result = {
+            "status": "success",
+            "source_text": text,
+            "translated_text": correction,
+            "source_lang": "southern_virac",
+            "target_lang": "eng_Latn",
+            "source_language": "Southern Virac",
+            "target_language": "English",
+            "confidence_score": None,
+            "inference_latency_ms": None,
+            "confidence_calculation_ms": None,
+            "model_load_duration_ms": None,
+            "confidence": None,
+            "latency_ms": None,
+            "model_status": "translation_memory",
+            "translation_source": "translation_memory",
+        }
 
     owner = get_anonymous_owner(owner_token)
     if owner is None:

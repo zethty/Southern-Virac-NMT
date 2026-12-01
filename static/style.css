@@ -256,6 +256,34 @@ nav a.active {
     color: var(--text);
 }
 
+.translation-source-indicator,
+.translation-source-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    min-height: 28px;
+    padding: 5px 10px;
+    border: 1px solid #86efac;
+    border-radius: 999px;
+    background: #f0fdf4;
+    color: #166534;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.translation-source-indicator::before,
+.translation-source-badge::before {
+    content: "✓";
+    font-size: 13px;
+}
+
+#copy-btn {
+    margin-left: auto;
+}
+
 .panel-footer {
     min-height: 58px;
     padding: 12px 18px;

@@ -54,7 +54,7 @@ The held-out corpus evaluation used 225 aligned test records and SacreBLEU
 2.6.0. These are corpus-level metric scores, not sentence-level accuracy
 percentages.
 
-| Metric | Baseline | Fine-tuned |
+| Metric | Zero-shot NLLB baseline | Fine-tuned V1 |
 |---|---:|---:|
 | BLEU | 26.08056431 | 45.67838926 |
 | chrF | 44.08627320 | 58.34795434 |
@@ -78,14 +78,42 @@ The original and validated wording remain in the local-only review artifact;
 the sentence-level text is omitted from this draft pending corpus
 redistribution clearance.
 
+## Application and Translation Memory
+
+The local FastAPI application uses fine-tuned V1 for unmatched inputs and
+displays reviewer-approved Translation Memory results separately from model
+predictions. Approved feedback and authenticated imports use NFC/casefolded,
+whitespace-normalized source keys; unresolved conflicting corrections fall
+back to V1. Model confidence is uncalibrated, and retrieved corrections have
+no model confidence or inference-latency values.
+
+The authorized production import added 21 corrections to the dedicated
+`translation_memory_imports` table. Nine pre-existing approved feedback
+corrections were preserved; lookup coverage was verified for all 30 reviewed
+sentences. These sentences include held-out examples, so 30/30 retrieval
+coverage is not neural translation accuracy and must not be reported as a V1
+evaluation result. A clean database can import all 30 entries directly from
+the validated CSV with reviewer authorization; it does not depend on
+production feedback.
+
 ## Data and limitations
 
 The project reports 1,500 aligned pairs (1,050 train, 225 validation, 225
-test), including 1,214 previously cleaned pairs and 286 AI-assisted draft
-pairs. The original workbook, collection sources, per-record provenance,
-permissions, and corpus redistribution rights are unavailable. No claim is
-made that the corpus is community-sourced or that all records received human
-linguistic validation.
+test). Project-member confirmation is that 326 of 1,500 pairs (21.73%) were
+AI-assisted. The remaining 1,174 pairs (78.27%) are not assigned a confirmed
+collection methodology. The 326 AI-assisted pairs were personally reviewed
+and manually validated by the project members, who are Virac locals familiar
+with the dialect. This is
+project-member linguistic validation, not independent expert validation; no
+inter-rater agreement is claimed. The historical 1,214/286 grouping is
+superseded for AI-assistance reporting.
+
+The actual AI-assisted drafting and manual review process differs from the
+source-based corpus mining methodology described in the official project
+instructions. The original workbook, collection sources, per-record
+provenance, permissions, and corpus redistribution rights are unavailable.
+Do not claim source mining, community sourcing, or compliance with
+source/provenance requirements.
 
 The confidence score exposed by the application is an uncalibrated model
 estimate, not translation accuracy. The internal `tgl_Latn` proxy does not
