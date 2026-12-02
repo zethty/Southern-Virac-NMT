@@ -121,6 +121,9 @@ py -3.12 -m venv .venv-training
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu130 -r requirements-training.txt
 ```
 
+The training requirements pin `openpyxl==3.1.5` for importing Excel workbooks
+in the preprocessing script.
+
 The archived environment did not record versions for NumPy or pandas; those
 entries are intentionally unpinned. The exact PyTorch CUDA wheel availability
 and this installation command have not been tested. Python version for the
@@ -163,6 +166,9 @@ python -m pip install `
   --extra-index-url https://download.pytorch.org/whl/cpu `
   -r requirements.txt
 ```
+
+The runtime requirements pin `argon2-cffi==25.1.0`, which provides the
+`argon2` module used by reviewer authentication for Argon2id password hashing.
 
 The application loads the V1 base model from the local Hugging Face cache and
 the LoRA adapter from `models/model_adapter/`. For a package-layout install,
