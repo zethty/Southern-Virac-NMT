@@ -1,4 +1,3 @@
-import hashlib
 import os
 import unittest
 import uuid
@@ -13,21 +12,19 @@ os.environ["TRANSLATOR_ENV"] = "test"
 from fastapi import Response
 
 import app.main as app_main
+from app import database as database_module
 from app.database import (
-    DATABASE_DIR,
-    DATABASE_MODE,
-    DATABASE_PATH,
     create_anonymous_owner,
     create_reviewer,
     get_approved_translation_candidates,
     get_connection,
     get_translation,
     get_translation_history,
-    initialize_database,
     save_feedback,
     save_translation,
     update_feedback_status,
 )
+from database_test_support import configure_isolated_test_database
 from app.translation_memory import (
     find_approved_correction,
     normalize_source_text,
@@ -56,34 +53,18 @@ def snapshot_test_tables():
         }
 
 
-def file_digest(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.digest()
-
-
 class TranslationMemoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if (
-            DATABASE_MODE != "test"
-            or DATABASE_PATH.resolve()
-            != (DATABASE_DIR / "translator_test.db").resolve()
+        configure_isolated_test_database(cls)
+        if database_module.DATABASE_PATH != (
+            database_module.DATABASE_DIR / "translator_test.db"
         ):
             raise AssertionError(
-                "Translation Memory tests require translator_test.db."
+                "Translation Memory requires an isolated test database."
             )
 
-        initialize_database()
         cls.baseline_snapshot = snapshot_test_tables()
-        cls.production_path = DATABASE_DIR / "translator.db"
-        cls.production_digest = (
-            file_digest(cls.production_path)
-            if cls.production_path.exists()
-            else None
-        )
 
         cls.prefix = f"tm{uuid.uuid4().hex[:10]}"
         cls.translation_ids = []
@@ -288,13 +269,6 @@ class TranslationMemoryTests(unittest.TestCase):
                 "Translation Memory fixtures changed existing test records."
             )
 
-        if (
-            cls.production_digest is not None
-            and file_digest(cls.production_path) != cls.production_digest
-        ):
-            raise AssertionError(
-                "Translation Memory tests changed the production database."
-            )
 
     def test_normalization_applies_nfc_casefold_whitespace_and_period_rules(self):
         composed = "  MÁKA\tKo'á. "

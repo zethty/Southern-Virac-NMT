@@ -1,7 +1,9 @@
+import csv
+import hashlib
+import importlib.util
 import io
 import os
 import sqlite3
-import shutil
 import tempfile
 import unittest
 from contextlib import closing, redirect_stdout
@@ -30,27 +32,111 @@ from app.translation_memory import find_approved_correction
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-VALIDATED_CSV = (
-    PROJECT_ROOT
-    / "evaluation"
-    / "phase4"
-    / "linguistic_error_review_validated.csv"
+BENCHMARK_PATHS = (
+    PROJECT_ROOT / "evaluation" / "benchmark_latency.py",
+    PROJECT_ROOT.parent / "04_Evaluation" / "benchmark_latency.py",
 )
 
+CSV_FIELDNAMES = (
+    "sentence_id",
+    "southern_virac_source_sentence",
+    "validated_reference_english_translation",
+    "linguistic_validation_status",
+)
+
+PROPOSED_SENTENCE_IDS = {
+    "8", "20", "48", "59", "71", "99", "100", "111", "116", "139",
+    "145", "147", "160", "167", "171", "176", "179", "184", "199",
+    "216", "220",
+}
 DUPLICATE_IDS = {"9", "24", "142"}
 CONFLICT_CORRECTIONS = {
-    "1": "Will I even see that?",
-    "29": "It is already late in the morning",
-    "31": "Are you eating rice?",
-    "73": "good evening",
-    "91": "The chili pepper is spicy.",
-    "121": "The gathering is done",
+    sentence_id: f"Synthetic conflicting correction for fixture {sentence_id}"
+    for sentence_id in ("1", "29", "31", "73", "91", "121")
 }
+SYNTHETIC_AUTHORIZED_CORRECTIONS = {
+    "100": (
+        "Synthetic authorized correction for fixture 100",
+        "Synthetic grammar correction fixture.",
+    ),
+    "216": (
+        "Synthetic authorized correction for fixture 216",
+        "Synthetic punctuation correction fixture.",
+    ),
+}
+SYNTHETIC_ENTRY_IDS = tuple(sorted(
+    PROPOSED_SENTENCE_IDS
+    | DUPLICATE_IDS
+    | set(CONFLICT_CORRECTIONS),
+    key=int,
+))
+
+
+def write_synthetic_validated_csv(csv_path, rows=None):
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    if rows is None:
+        rows = [
+            {
+                "sentence_id": sentence_id,
+                "southern_virac_source_sentence": (
+                    f"Synthetic source fixture {sentence_id}"
+                ),
+                "validated_reference_english_translation": (
+                    f"Synthetic validated correction {sentence_id}"
+                ),
+                "linguistic_validation_status": (
+                    "Confirmed project-member review"
+                ),
+            }
+            for sentence_id in SYNTHETIC_ENTRY_IDS
+        ]
+
+    with csv_path.open("w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.DictWriter(
+            csv_file,
+            fieldnames=CSV_FIELDNAMES,
+            lineterminator="\n",
+        )
+        writer.writeheader()
+        writer.writerows(rows)
+    return csv_path
+
+
+def load_benchmark_module():
+    benchmark_path = next(
+        (path for path in BENCHMARK_PATHS if path.is_file()),
+        None,
+    )
+    if benchmark_path is None:
+        raise FileNotFoundError(
+            "Could not locate benchmark_latency.py in a supported layout."
+        )
+
+    spec = importlib.util.spec_from_file_location(
+        "benchmark_latency_for_test",
+        benchmark_path,
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load benchmark module at {benchmark_path}.")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class TranslationMemoryImportTests(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+
+        self.database_directory_patch = patch.object(
+            database,
+            "DATABASE_DIR",
+            Path(self.temporary_directory.name),
+        )
+        self.database_directory_patch.start()
+        self.addCleanup(self.database_directory_patch.stop)
+
         self.database_path = (
             Path(self.temporary_directory.name) / "isolated-translator.db"
         )
@@ -60,6 +146,24 @@ class TranslationMemoryImportTests(unittest.TestCase):
             self.database_path,
         )
         self.database_path_patch.start()
+        self.addCleanup(self.database_path_patch.stop)
+
+        self.authorized_corrections_patch = patch(
+            "app.import_translation_memory.AUTHORIZED_CORRECTIONS",
+            SYNTHETIC_AUTHORIZED_CORRECTIONS,
+        )
+        self.authorized_corrections_patch.start()
+        self.addCleanup(self.authorized_corrections_patch.stop)
+
+        self.development_root = (
+            Path(self.temporary_directory.name) / "development"
+        )
+        self.csv_path = write_synthetic_validated_csv(
+            self.development_root
+            / "evaluation"
+            / "phase4"
+            / "linguistic_error_review_validated.csv"
+        )
         database.initialize_database()
 
         self.owner_id, self.owner_token = database.create_anonymous_owner()
@@ -69,13 +173,9 @@ class TranslationMemoryImportTests(unittest.TestCase):
             full_name="Isolated Import Reviewer",
         )
         self.entries, self.skipped, self.csv_hash = read_validated_csv(
-            VALIDATED_CSV
+            self.csv_path
         )
         self._seed_existing_feedback()
-
-    def tearDown(self):
-        self.database_path_patch.stop()
-        self.temporary_directory.cleanup()
 
     def _seed_existing_feedback(self):
         entries_by_id = {
@@ -144,10 +244,52 @@ class TranslationMemoryImportTests(unittest.TestCase):
             )
 
     def test_dry_run_classifies_validated_rows_and_authorized_corrections(self):
-        self.assertEqual(resolve_default_csv(PROJECT_ROOT), VALIDATED_CSV)
-        self.assertEqual(self.csv_hash, APPROVED_CSV_SHA256)
+        self.assertEqual(
+            resolve_default_csv(self.development_root),
+            self.csv_path,
+        )
+        self.assertEqual(
+            self.csv_hash,
+            hashlib.sha256(self.csv_path.read_bytes()).hexdigest(),
+        )
+        self.assertNotEqual(self.csv_hash, APPROVED_CSV_SHA256)
         self.assertEqual(len(self.entries), 30)
         self.assertEqual(self.skipped, [])
+
+        malformed_csv = (
+            Path(self.temporary_directory.name) / "malformed.csv"
+        )
+        malformed_csv.write_text(
+            "sentence_id,linguistic_validation_status\n"
+            "invalid-structure,Confirmed project-member review\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "missing required columns",
+        ):
+            read_validated_csv(malformed_csv)
+
+        unconfirmed_csv = Path(self.temporary_directory.name) / "unconfirmed.csv"
+        write_synthetic_validated_csv(
+            unconfirmed_csv,
+            rows=[{
+                "sentence_id": "unconfirmed-fixture",
+                "southern_virac_source_sentence": "Synthetic unconfirmed input",
+                "validated_reference_english_translation": (
+                    "Synthetic unconfirmed correction"
+                ),
+                "linguistic_validation_status": "Pending review",
+            }],
+        )
+        unconfirmed_entries, unconfirmed_skipped, _ = read_validated_csv(
+            unconfirmed_csv
+        )
+        self.assertEqual(unconfirmed_entries, [])
+        self.assertEqual(
+            unconfirmed_skipped,
+            [("unconfirmed-fixture", "not confirmed")],
+        )
 
         output = io.StringIO()
         with redirect_stdout(output):
@@ -155,7 +297,7 @@ class TranslationMemoryImportTests(unittest.TestCase):
                 "--database-mode",
                 "test",
                 "--csv",
-                str(VALIDATED_CSV),
+                str(self.csv_path),
             ])
         self.assertIn("Proposed imports (21)", output.getvalue())
         self.assertIn("Duplicates skipped (3)", output.getvalue())
@@ -175,11 +317,7 @@ class TranslationMemoryImportTests(unittest.TestCase):
         self.assertEqual(len(plan.conflicts), 6)
         self.assertEqual(
             {entry.sentence_id for entry in plan.proposed},
-            {
-                "8", "20", "48", "59", "71", "99", "100", "111",
-                "116", "139", "145", "147", "160", "167", "171",
-                "176", "179", "184", "199", "216", "220",
-            },
+            PROPOSED_SENTENCE_IDS,
         )
         self.assertEqual(
             {
@@ -201,17 +339,37 @@ class TranslationMemoryImportTests(unittest.TestCase):
         }
         self.assertEqual(
             corrections["100"].corrected_translation,
-            "You're short-tempered.",
+            SYNTHETIC_AUTHORIZED_CORRECTIONS["100"][0],
         )
         self.assertIn("grammar correction", corrections["100"].correction_note)
         self.assertEqual(
             corrections["216"].corrected_translation,
-            "Go ahead and cook the rice.",
+            SYNTHETIC_AUTHORIZED_CORRECTIONS["216"][0],
         )
         self.assertIn(
             "punctuation correction",
             corrections["216"].correction_note,
         )
+
+        with (
+            patch(
+                "app.import_translation_memory.DEFAULT_CSV",
+                self.csv_path,
+            ),
+            patch.object(database, "DATABASE_MODE", "production"),
+            patch.object(database, "DATABASE_PATH", self.database_path),
+            patch.dict(os.environ, {"TRANSLATOR_DB_MODE": "test"}),
+        ):
+            with self.assertRaisesRegex(
+                ValueError,
+                "reviewed CSV hash changed",
+            ):
+                importer_main([
+                    "--database-mode",
+                    "production",
+                    "--csv",
+                    str(self.csv_path),
+                ])
 
     def test_import_is_repeat_safe_attributed_and_does_not_create_history(self):
         before_counts = self._count_records()
@@ -237,11 +395,11 @@ class TranslationMemoryImportTests(unittest.TestCase):
         imported = {record["sentence_id"]: record for record in records}
         self.assertEqual(
             imported["100"]["corrected_translation"],
-            "You're short-tempered.",
+            SYNTHETIC_AUTHORIZED_CORRECTIONS["100"][0],
         )
         self.assertEqual(
             imported["216"]["corrected_translation"],
-            "Go ahead and cook the rice.",
+            SYNTHETIC_AUTHORIZED_CORRECTIONS["216"][0],
         )
         self.assertEqual(imported["100"]["reviewer_id"], reviewer_id)
         self.assertTrue(imported["100"]["authorized_at"])
@@ -359,15 +517,19 @@ class TranslationMemoryImportTests(unittest.TestCase):
     def test_fresh_database_imports_all_30_from_package_layout(self):
         package_root = Path(self.temporary_directory.name) / "submission"
         application_root = package_root / "03_Application"
-        csv_path = (
+        csv_path = write_synthetic_validated_csv(
             package_root
             / "04_Evaluation"
             / "error_analysis"
             / "linguistic_error_review_validated.csv"
         )
-        csv_path.parent.mkdir(parents=True)
-        shutil.copyfile(VALIDATED_CSV, csv_path)
         self.assertEqual(resolve_default_csv(application_root), csv_path)
+        package_entries, package_skipped, package_hash = read_validated_csv(
+            csv_path
+        )
+        self.assertEqual(len(package_entries), 30)
+        self.assertEqual(package_skipped, [])
+        self.assertEqual(package_hash, self.csv_hash)
 
         fresh_database_path = (
             Path(self.temporary_directory.name) / "fresh-translator.db"
@@ -425,11 +587,11 @@ class TranslationMemoryImportTests(unittest.TestCase):
             }
             self.assertEqual(
                 imported_corrections["100"],
-                "You're short-tempered.",
+                SYNTHETIC_AUTHORIZED_CORRECTIONS["100"][0],
             )
             self.assertEqual(
                 imported_corrections["216"],
-                "Go ahead and cook the rice.",
+                SYNTHETIC_AUTHORIZED_CORRECTIONS["216"][0],
             )
             for entry in self.entries:
                 self.assertEqual(
@@ -447,11 +609,10 @@ class TranslationMemoryImportTests(unittest.TestCase):
         entry = next(entry for entry in self.entries if entry.sentence_id == "8")
         original_lookup = app_main.find_approved_correction
         try:
-            from evaluation.benchmark_latency import (
-                _disable_translation_memory,
+            benchmark_module = load_benchmark_module()
+            original_lookup = benchmark_module._disable_translation_memory(
+                app_main,
             )
-
-            original_lookup = _disable_translation_memory(app_main)
             model_result = {
                 "status": "success",
                 "source_text": entry.source_text,

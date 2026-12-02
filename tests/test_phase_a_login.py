@@ -1,6 +1,5 @@
 import os
 import re
-import hashlib
 import unittest
 import uuid
 import json
@@ -19,11 +18,10 @@ os.environ["TRANSLATOR_ENV"] = "test"
 
 import uvicorn
 
+from app import database as database_module
 from app.auth import hash_session_token
 from app.auth import generate_session_token
 from app.database import (
-    DATABASE_MODE,
-    DATABASE_PATH,
     DATABASE_DIR,
     cleanup_expired_sessions,
     create_reviewer,
@@ -33,6 +31,7 @@ from app.database import (
     set_reviewer_active,
 )
 from app.main import app
+from database_test_support import configure_isolated_test_database
 
 
 class HttpResponse:
@@ -130,32 +129,14 @@ def snapshot_tables():
         return snapshots
 
 
-def file_digest(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.digest()
-
-
 class PhaseALoginIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if DATABASE_MODE != "test":
-            raise AssertionError("Tests must run in test database mode.")
-        if DATABASE_PATH.name != "translator_test.db":
-            raise AssertionError("Tests must use translator_test.db.")
-        if DATABASE_PATH.resolve() != (
-            DATABASE_DIR / "translator_test.db"
-        ).resolve():
-            raise AssertionError("HTTP server must use translator_test.db.")
-
-        production_path = DATABASE_DIR / "translator.db"
-        cls.production_digest = (
-            file_digest(production_path)
-            if production_path.exists()
-            else None
-        )
+        configure_isolated_test_database(cls)
+        if database_module.DATABASE_PATH != (
+            database_module.DATABASE_DIR / "translator_test.db"
+        ):
+            raise AssertionError("HTTP server must use its isolated test database.")
 
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.bind(("127.0.0.1", 0))
@@ -167,6 +148,7 @@ class PhaseALoginIntegrationTests(unittest.TestCase):
             host="127.0.0.1",
             port=port,
             log_level="warning",
+            timeout_graceful_shutdown=5,
         )
         cls.server = uvicorn.Server(config)
         cls.server_thread = threading.Thread(
@@ -222,18 +204,14 @@ class PhaseALoginIntegrationTests(unittest.TestCase):
         finally:
             cls.server.should_exit = True
             cls.server_thread.join(timeout=10)
+            if cls.server_thread.is_alive():
+                raise AssertionError(
+                    "Test HTTP server did not stop before database cleanup."
+                )
 
         if snapshot_tables() != cls.baseline_snapshot:
             raise AssertionError(
                 "Test-created database records were not fully cleaned up."
-            )
-
-        production_path = DATABASE_DIR / "translator.db"
-        if cls.production_digest is not None and file_digest(
-            production_path
-        ) != cls.production_digest:
-            raise AssertionError(
-                "Production database changed during integration tests."
             )
 
         with closing(get_connection()) as connection:
@@ -328,7 +306,7 @@ class PhaseALoginIntegrationTests(unittest.TestCase):
             (self.usernames[0],),
         )
 
-        with get_connection() as connection:
+        with closing(get_connection()) as connection:
             after_sessions = table_counts(connection)["reviewer_sessions"]
             integrity = connection.execute(
                 "PRAGMA integrity_check"

@@ -1,4 +1,3 @@
-import hashlib
 import json
 import os
 import re
@@ -20,11 +19,9 @@ os.environ["TRANSLATOR_ENV"] = "test"
 import uvicorn
 
 import app.main as app_main
+from app import database
 from app.auth import LoginAttemptLimiter
 from app.database import (
-    DATABASE_DIR,
-    DATABASE_MODE,
-    DATABASE_PATH,
     cleanup_expired_anonymous_owners,
     cleanup_expired_sessions,
     create_reviewer,
@@ -33,6 +30,7 @@ from app.database import (
     save_feedback,
     save_translation,
 )
+from database_test_support import configure_isolated_test_database
 
 from app.main import app
 
@@ -121,14 +119,6 @@ class HttpClient:
         return self.request("PATCH", path, payload, headers)
 
 
-def file_digest(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.digest()
-
-
 def database_snapshot():
     with closing(get_connection()) as connection:
         return {
@@ -151,30 +141,27 @@ def database_snapshot():
 class PhaseEReviewerUiIntegrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if (
-            DATABASE_MODE != "test"
-            or DATABASE_PATH.resolve()
-            != (DATABASE_DIR / "translator_test.db").resolve()
+        configure_isolated_test_database(cls)
+        if database.DATABASE_PATH != (
+            database.DATABASE_DIR / "translator_test.db"
         ):
-            raise AssertionError(
-                "Phase E tests require database/translator_test.db."
-            )
+            raise AssertionError("Phase E requires an isolated test database.")
 
         initialize_database()
         cleanup_expired_sessions()
         cleanup_expired_anonymous_owners()
         cls.baseline_snapshot = database_snapshot()
-        production_path = DATABASE_DIR / "translator.db"
-        cls.production_existed = production_path.exists()
-        cls.production_digest = (
-            file_digest(production_path)
-            if cls.production_existed
-            else None
-        )
 
         cls.reviewer_ids = []
         cls.translation_ids = []
         cls.feedback_ids = {}
+        cls.reviewed_feedback_ids = {}
+        cls.reviewed_fixture_states = (
+            ("approved_seed", "approved", False),
+            ("legacy_approved", "approved", True),
+            ("rejected_seed", "rejected", False),
+            ("legacy_rejected", "rejected", True),
+        )
         cls.server = None
         cls.server_thread = None
         cls.client = None
@@ -241,6 +228,82 @@ class PhaseEReviewerUiIntegrationTests(unittest.TestCase):
                 corrected_translation=f"Phase E suggested correction {label}",
             )
 
+        for label, status, legacy in cls.reviewed_fixture_states:
+            translation_id = save_translation({
+                "source_text": f"Phase E original text {label}",
+                "translated_text": f"Phase E generated translation {label}",
+                "source_language": "Southern Virac",
+                "target_language": "English",
+                "confidence": None,
+                "latency_ms": 0.1,
+                "model_status": "test_fixture",
+            })
+            cls.translation_ids.append(translation_id)
+            feedback_id = save_feedback(
+                translation_id=translation_id,
+                rating="needs_improvement",
+                corrected_translation=f"Phase E suggested correction {label}",
+            )
+            cls.reviewed_feedback_ids[label] = feedback_id
+            if legacy:
+                with closing(database.get_connection()) as connection:
+                    with connection:
+                        connection.execute(
+                            """
+                            UPDATE translation_feedback
+                            SET review_status = ?, reviewed_by = NULL,
+                                reviewed_at = NULL
+                            WHERE id = ?
+                            """,
+                            (status, feedback_id),
+                        )
+            else:
+                database.update_feedback_status(
+                    feedback_id,
+                    status,
+                    cls.reviewer_id,
+                )
+
+    def setUp(self):
+        app_main.login_attempt_limiter.clear()
+        all_feedback_ids = (
+            list(self.feedback_ids.values())
+            + list(self.reviewed_feedback_ids.values())
+        )
+        with closing(database.get_connection()) as connection:
+            with connection:
+                for feedback_id in all_feedback_ids:
+                    connection.execute(
+                        """
+                        UPDATE translation_feedback
+                        SET review_status = 'pending', reviewed_by = NULL,
+                            reviewed_at = NULL
+                        WHERE id = ?
+                        """,
+                        (feedback_id,),
+                    )
+
+        for label, status, legacy in self.reviewed_fixture_states:
+            feedback_id = self.reviewed_feedback_ids[label]
+            if legacy:
+                with closing(database.get_connection()) as connection:
+                    with connection:
+                        connection.execute(
+                            """
+                            UPDATE translation_feedback
+                            SET review_status = ?, reviewed_by = NULL,
+                                reviewed_at = NULL
+                            WHERE id = ?
+                            """,
+                            (status, feedback_id),
+                        )
+            else:
+                database.update_feedback_status(
+                    feedback_id,
+                    status,
+                    self.reviewer_id,
+                )
+
     @classmethod
     def _cleanup(cls):
         try:
@@ -278,17 +341,6 @@ class PhaseEReviewerUiIntegrationTests(unittest.TestCase):
             if database_snapshot() != cls.baseline_snapshot:
                 raise AssertionError(
                     "Phase E tests changed baseline database records."
-                )
-
-            production_path = DATABASE_DIR / "translator.db"
-            if cls.production_existed:
-                if file_digest(production_path) != cls.production_digest:
-                    raise AssertionError(
-                        "Phase E tests modified the production database."
-                    )
-            elif production_path.exists():
-                raise AssertionError(
-                    "Phase E tests created the production database."
                 )
 
             with closing(get_connection()) as connection:
@@ -447,11 +499,7 @@ class PhaseEReviewerUiIntegrationTests(unittest.TestCase):
         self.assertEqual(all_feedback.status_code, 200)
         self.assertGreater(all_feedback.json()["total_count"], 2)
 
-        baseline_reviewed_id = next(
-            row[0]
-            for row in self.baseline_snapshot["translation_feedback"]
-            if row[4] in ("approved", "rejected")
-        )
+        baseline_reviewed_id = self.reviewed_feedback_ids["legacy_approved"]
         historical = self.client.get(
             f"/api/v1/feedback/{baseline_reviewed_id}",
             headers=headers,
